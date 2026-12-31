@@ -76,7 +76,7 @@ export async function rotateGitHubRefreshSecret(
       return false;
     }
     const { key_id: keyId, key } = (await keyResponse.json()) as { key_id: string; key: string };
-    const sealed = libsodium.crypto_box_sealed(
+    const sealed = libsodium.crypto_box_seal(
       new TextEncoder().encode(refreshToken),
       Buffer.from(key, 'base64'),
     );
