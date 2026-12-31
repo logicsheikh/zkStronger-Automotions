@@ -6,6 +6,7 @@ import type { XApiErrorBody, XPost, XUser } from './types.js';
 export class XApiError extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly codes: number[];
   readonly resetAt?: number;
 
   constructor(status: number, body: XApiErrorBody, headers: Headers) {
@@ -15,6 +16,7 @@ export class XApiError extends Error {
     this.name = 'XApiError';
     this.status = status;
     this.code = body.type;
+    this.codes = (body.errors ?? []).map((e) => e.code).filter((c): c is number => typeof c === 'number');
     this.resetAt = reset ? Number(reset) : undefined;
   }
 }
@@ -96,9 +98,13 @@ export class XClient {
     return (await response.json()) as T;
   }
 
+  /** Works with both app-only Bearer tokens and user context tokens. */
   async getMe(): Promise<XUser> {
-    const data = await this.request<{ data: XUser }>('GET', '/users/me');
-    if (!data?.data) throw new Error('GET /users/me returned no user');
+    const data = await this.request<{ data: XUser }>(
+      'GET',
+      `/users/by/username/${encodeURIComponent(this.config.handle)}`,
+    );
+    if (!data?.data) throw new Error(`GET /users/by/username/${this.config.handle} returned no user`);
     return data.data;
   }
 

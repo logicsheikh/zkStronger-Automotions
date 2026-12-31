@@ -37,7 +37,7 @@ Random mass-following isn't "safe with the right timing" — pacing or randomizi
    | Name | Type | Value |
    | --- | --- | --- |
    | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN_KEY`, `X_ACCESS_TOKEN_SECRET` | Secrets | **Recommended:** OAuth 1.0a User Context tokens from console.x.com — long-lived, no callback code, no token refresh. Takes precedence when all four are set |
-   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 user access token fallback (`X_BEARER_TOKEN` also accepted; expires ~2h) |
+   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 **user** access token fallback (`X_BEARER_TOKEN` also accepted; expires ~2h). An `AAAA...` app-only Bearer token can only read — queues work, posting is skipped |
    | `X_REFRESH_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET` | Secrets | Optional: automatic OAuth2 refresh (`offline.access` scope; single-use refresh tokens) |
    | `X_USER_ID` | Variable | Numeric ID of `@zkStronger` (optional; resolved via `/2/users/me`) |
    | `AUTOMOTION_PAUSED` | Variable | `1` to pause all automations, `0` otherwise |

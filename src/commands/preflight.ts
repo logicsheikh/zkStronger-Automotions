@@ -1,4 +1,4 @@
-import { loadConfig } from '../config.js';
+import { hasCredentials, isAppOnlyBearer, loadConfig } from '../config.js';
 import { DAILY_POSTS } from '../content.js';
 import { validatePostText } from '../guardrails.js';
 import { XClient } from '../x-api.js';
@@ -23,6 +23,13 @@ export async function runPreflight(env: NodeJS.ProcessEnv = process.env): Promis
         : config.bearerToken
           ? `OAuth 2.0 static token (${config.bearerToken.length} chars; expires ~2h)`
           : 'not set',
+  });
+  checks.push({
+    name: 'write capability',
+    status: isAppOnlyBearer(config) || !hasCredentials(config) ? 'warn' : 'ok',
+    detail: isAppOnlyBearer(config)
+      ? 'app-only Bearer token: reads work, posting requires OAuth 1.0a user context secrets (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN_KEY, X_ACCESS_TOKEN_SECRET)'
+      : hasCredentials(config) ? 'user context / OAuth1 configured' : 'no credentials set',
   });
   checks.push({ name: 'daily post cap', status: 'ok', detail: `${config.maxPostsPerDay}/day` });
   checks.push({ name: 'follow suggestions cap', status: 'ok', detail: `${config.maxSuggestionsPerDay}/day (manual follow only)` });

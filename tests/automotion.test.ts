@@ -8,7 +8,7 @@ import { runFollowAllowlist } from '../src/commands/follow.js';
 import { buildFollowBackQueue } from '../src/commands/followback.js';
 import { buildReactQueue } from '../src/commands/react-queue.js';
 import { discoverFollowSuggestions, scoreCandidate } from '../src/discovery.js';
-import { loadConfig } from '../src/config.js';
+import { isAppOnlyBearer, loadConfig } from '../src/config.js';
 import { emptyState, loadState } from '../src/state.js';
 import { XClient } from '../src/x-api.js';
 import type { XPost, XUser } from '../src/types.js';
@@ -141,6 +141,29 @@ test('config accepts X_ACCESS_TOKEN and optional OAuth2 refresh credentials', ()
   });
   assert.equal(config.bearerToken, 'access-value');
   assert.equal(config.refreshToken, 'refresh-value');
+});
+
+test('app-only Bearer token is detected and getMe uses username lookup', async () => {
+  const config = loadConfig({ X_BEARER_TOKEN: 'AAAAAAAAAAAAAAAAAAAAAJC2AwIAAAAAexample' });
+  assert.equal(isAppOnlyBearer(config), true);
+  assert.equal(
+    isAppOnlyBearer(loadConfig({ X_API_KEY: 'a', X_API_SECRET: 'b', X_ACCESS_TOKEN_KEY: 'c', X_ACCESS_TOKEN_SECRET: 'd' })),
+    false,
+  );
+
+  const originalFetch = globalThis.fetch;
+  let calledUrl = '';
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    calledUrl = String(url);
+    return new Response(JSON.stringify({ data: { id: '100', username: 'zkStronger', name: 'zkStronger' } }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const me = await new XClient(config).getMe();
+    assert.equal(me.id, '100');
+    assert.match(calledUrl, /\/users\/by\/username\/zkStronger$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('oauth-init builds a PKCE authorize URL for the registered callback', async () => {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadConfig, utcDateKey } from '../config.js';
+import { hasCredentials, isAppOnlyBearer, loadConfig, utcDateKey } from '../config.js';
 import { selectDailyPost } from '../content.js';
 import { discoverFollowSuggestions } from '../discovery.js';
 import { assertNotPaused, canPostToday, validatePostText } from '../guardrails.js';
@@ -36,11 +36,11 @@ export async function runDaily(options: DailyOptions = {}): Promise<DailyReport>
 
   // 1) Curated, relevance-scoped follow review queue (never auto-follows).
   try {
-    if (!config.live || !config.bearerToken) {
+    if (!config.live || !hasCredentials(config)) {
       report.discovery = {
         status: 'dry-run',
         suggestions: [],
-        reason: config.live ? 'X_BEARER_TOKEN missing' : 'DRY_RUN: no read API credits spent',
+        reason: config.live ? 'X credentials missing' : 'DRY_RUN: no read API credits spent',
       };
     } else {
       const result = await discoverFollowSuggestions(client, config, state, dateKey);
@@ -68,11 +68,11 @@ export async function runDaily(options: DailyOptions = {}): Promise<DailyReport>
 
   // 2) Follow-back review queue from @zkStronger's own followers (read-only).
   try {
-    if (!config.live || !config.bearerToken) {
+    if (!config.live || !hasCredentials(config)) {
       report.followBack = {
         status: 'dry-run',
         count: 0,
-        reason: config.live ? 'X_ACCESS_TOKEN missing' : 'DRY_RUN: no read API credits spent',
+        reason: config.live ? 'X credentials missing' : 'DRY_RUN: no read API credits spent',
       };
     } else {
       const result = await buildFollowBackQueue(client, config, state, dateKey);
@@ -95,11 +95,11 @@ export async function runDaily(options: DailyOptions = {}): Promise<DailyReport>
 
   // 3) Reaction review queue of relevant zk posts (read-only; manual reactions only).
   try {
-    if (!config.live || !config.bearerToken) {
+    if (!config.live || !hasCredentials(config)) {
       report.reactQueue = {
         status: 'dry-run',
         count: 0,
-        reason: config.live ? 'X_ACCESS_TOKEN missing' : 'DRY_RUN: no read API credits spent',
+        reason: config.live ? 'X credentials missing' : 'DRY_RUN: no read API credits spent',
       };
     } else {
       const result = await buildReactQueue(client, config, state, dateKey);
@@ -128,23 +128,50 @@ export async function runDaily(options: DailyOptions = {}): Promise<DailyReport>
     const check = validatePostText(text);
     if (!check.ok) throw new Error(`Refusing to publish unsafe text: ${check.reason}`);
 
-    const result = await client.createPost(text);
-    state.usedPostIndices.push(index);
-    state.lastPostDate = dateKey;
-    report.post = {
-      status: config.live ? 'published' : 'dry-run',
-      text,
-      id: config.live ? result.id : undefined,
-    };
-    audit.push({
-      timestamp: new Date().toISOString(),
-      date: dateKey,
-      action: 'post',
-      mode,
-      status: 'ok',
-      detail: text.slice(0, 120),
-      id: config.live ? result.id : undefined,
-    });
+    if (config.live && isAppOnlyBearer(config)) {
+      report.post = {
+        status: 'skipped',
+        reason: 'app-only Bearer token cannot post; add OAuth 1.0a user context secrets (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN_KEY, X_ACCESS_TOKEN_SECRET)',
+      };
+      audit.push({
+        timestamp: new Date().toISOString(),
+        date: dateKey,
+        action: 'post',
+        mode,
+        status: 'skipped',
+        detail: 'app-only Bearer token cannot post',
+      });
+    } else {
+      try {
+        const result = await client.createPost(text);
+        state.usedPostIndices.push(index);
+        state.lastPostDate = dateKey;
+        report.post = {
+          status: config.live ? 'published' : 'dry-run',
+          text,
+          id: config.live ? result.id : undefined,
+        };
+        audit.push({
+          timestamp: new Date().toISOString(),
+          date: dateKey,
+          action: 'post',
+          mode,
+          status: 'ok',
+          detail: text.slice(0, 120),
+          id: config.live ? result.id : undefined,
+        });
+      } catch (error) {
+        report.post = { status: 'skipped', reason: String(error) };
+        audit.push({
+          timestamp: new Date().toISOString(),
+          date: dateKey,
+          action: 'post',
+          mode,
+          status: 'error',
+          detail: String(error),
+        });
+      }
+    }
   }
 
   state.audit.push(...audit);

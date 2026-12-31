@@ -65,6 +65,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   };
 }
 
+/** X app-only OAuth 2.0 Bearer tokens start with "AAAA" and cannot perform writes. */
+export function isAppOnlyBearer(config: Config): boolean {
+  const hasOAuth1 = Boolean(config.apiKey && config.apiSecret && config.accessTokenKey && config.accessTokenSecret);
+  const hasOAuth2Refresh = Boolean(config.refreshToken && config.clientId);
+  return !hasOAuth1 && !hasOAuth2Refresh && Boolean(config.bearerToken?.startsWith('AAAA'));
+}
+
+export function hasCredentials(config: Config): boolean {
+  return Boolean(
+    (config.apiKey && config.apiSecret && config.accessTokenKey && config.accessTokenSecret) ||
+      config.bearerToken ||
+      (config.refreshToken && config.clientId),
+  );
+}
+
 export function utcDateKey(date: Date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
