@@ -1,0 +1,145 @@
+import type { Config } from './config.js';
+import { refreshAccessToken } from './oauth.js';
+import type { XApiErrorBody, XPost, XUser } from './types.js';
+
+export class XApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly resetAt?: number;
+
+  constructor(status: number, body: XApiErrorBody, headers: Headers) {
+    const detail = body.detail ?? body.title ?? body.errors?.map((e) => e.message).filter(Boolean).join('; ') ?? 'unknown X API error';
+    const reset = headers.get('x-rate-limit-reset');
+    super(`X API ${status}: ${detail}${reset ? ` (rate limit resets at ${new Date(Number(reset) * 1000).toISOString()})` : ''}`);
+    this.name = 'XApiError';
+    this.status = status;
+    this.code = body.type;
+    this.resetAt = reset ? Number(reset) : undefined;
+  }
+}
+
+export class XClient {
+  private readonly config: Config;
+  private tokenPromise: Promise<string> | undefined;
+
+  constructor(config: Config) {
+    this.config = config;
+  }
+
+  get isDryRun(): boolean {
+    return !this.config.live;
+  }
+
+  private resolveToken(): Promise<string> {
+    if (this.tokenPromise) return this.tokenPromise;
+    this.tokenPromise = (async () => {
+      if (this.config.refreshToken && this.config.clientId && this.config.clientSecret) {
+        const refreshed = await refreshAccessToken(this.config);
+        if (refreshed.refreshToken && refreshed.refreshToken !== this.config.refreshToken) {
+          console.warn('X OAuth2 refresh token rotated; update the X_REFRESH_TOKEN secret');
+        }
+        return refreshed.accessToken;
+      }
+      if (!this.config.bearerToken) {
+        throw new Error('X_ACCESS_TOKEN is not set (or configure X_REFRESH_TOKEN + X_CLIENT_ID + X_CLIENT_SECRET)');
+      }
+      return this.config.bearerToken;
+    })();
+    return this.tokenPromise;
+  }
+
+  private async request<T>(method: string, resource: string, body?: unknown): Promise<T | undefined> {
+    const token = await this.resolveToken();
+
+    const url = `${this.config.apiBase}${resource}`;
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+    const response = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? null : JSON.stringify(body),
+    });
+
+    if (!response.ok) {
+      let parsed: XApiErrorBody = {};
+      try {
+        parsed = (await response.json()) as XApiErrorBody;
+      } catch {
+        // non-JSON error body
+      }
+      const error = new XApiError(response.status, parsed, response.headers);
+      if (response.status === 403) {
+        error.message += ' — note: follow/like/quote/unsolicited-reply writes are Enterprise-only on self-serve since 2026-04-20';
+      }
+      throw error;
+    }
+
+    if (response.status === 204) return undefined;
+    return (await response.json()) as T;
+  }
+
+  async getMe(): Promise<XUser> {
+    const data = await this.request<{ data: XUser }>('GET', '/users/me');
+    if (!data?.data) throw new Error('GET /users/me returned no user');
+    return data.data;
+  }
+
+  async getUsersByIds(ids: string[]): Promise<XUser[]> {
+    if (ids.length === 0) return [];
+    const unique = [...new Set(ids)].slice(0, 100);
+    const query = new URLSearchParams({ ids: unique.join(',') });
+    const data = await this.request<{ data?: XUser[] }>('GET', `/users?${query.toString()}`);
+    return data?.data ?? [];
+  }
+
+  async getMyFollowingIds(userId: string): Promise<Set<string>> {
+    const ids = new Set<string>();
+    let paginationToken: string | undefined;
+    for (let page = 0; page < 5; page += 1) {
+      const params: Record<string, string> = { max_results: '1000' };
+      if (paginationToken) params['next_token'] = paginationToken;
+      const data = await this.request<{ data?: Array<{ id: string }>; meta?: { next_token?: string } }>(
+        'GET',
+        `/users/${encodeURIComponent(userId)}/following?${new URLSearchParams(params).toString()}`,
+      );
+      for (const u of data?.data ?? []) ids.add(u.id);
+      paginationToken = data?.meta?.next_token;
+      if (!paginationToken) break;
+    }
+    return ids;
+  }
+
+  async searchRecentPosts(query: string, maxResults = 50): Promise<XPost[]> {
+    const params = new URLSearchParams({
+      query,
+      max_results: String(Math.min(Math.max(maxResults, 10), 100)),
+      'tweet.fields': 'author_id,created_at,public_metrics',
+    });
+    const data = await this.request<{ data?: XPost[] }>('GET', `/tweets/search/recent?${params.toString()}`);
+    return data?.data ?? [];
+  }
+
+  async createPost(text: string): Promise<{ id: string; text: string }> {
+    if (this.isDryRun) {
+      return { id: `dry-run-${Date.now()}`, text };
+    }
+    const data = await this.request<{ data: { id: string; text: string } }>('POST', '/tweets', { text });
+    if (!data?.data?.id) throw new Error('POST /tweets returned no post id');
+    return data.data;
+  }
+
+  /** Enterprise-only endpoint; use exclusively with explicit human approval. */
+  async followUser(myUserId: string, targetUserId: string): Promise<{ following: boolean }> {
+    if (this.isDryRun) return { following: true };
+    const data = await this.request<{ data?: { following?: boolean } }>(
+      'POST',
+      `/users/${encodeURIComponent(myUserId)}/following`,
+      { target_user_id: targetUserId },
+    );
+    return { following: data?.data?.following === true };
+  }
+}

@@ -1,1 +1,96 @@
-# zkStronger
+# zkStronger Automotions
+
+Safe, policy-compliant daily X automations for [@zkStronger](https://x.com/zkStronger), built around zero-knowledge / Circom content and conservative growth.
+
+## What is automated
+
+| Automotion | Schedule | Behaviour |
+| --- | --- | --- |
+| Daily educational post | 09:17 UTC | One curated, text-only zk/Circom post (≤280 chars, no links or @mentions), deduplicated via state |
+| Active zk builder discovery | Daily | Search recent zk/Circom posts, score relevance + activity, write a curated **follow review queue** (≤10/day) for you to follow manually in the X app |
+| Approved follow-back executor | Every 15 min + manual dispatch | Enterprise-only, ≤5/day, ≥15 min deterministic wait between follows, honors `x-rate-limit-reset`, **only** numeric IDs you explicitly approve in `data/approved-follows.json`; no random targets, no unfollows, no churn |
+| Manual approved post | Manual dispatch | Publish one reviewed post via `--text` |
+| Preflight / CI | Every push & PR | Typecheck, unit tests, content policy validation, dry-run daily |
+
+**All writes are dry-run by default.** Real X API writes require `X_LIVE=1` plus credentials. `AUTOMOTION_PAUSED=1` is a kill switch for everything.
+
+## Why there is no "200 random active users/day auto-follow"
+
+This is deliberate, not a missing feature:
+
+1. **Technically blocked:** X removed `POST /2/users/:id/following` (and likes/quote-posts) from all self-serve API tiers on **2026-04-20**; it is Enterprise-only now (~$42k+/month).
+2. **Policy violation:** X's automation rules prohibit following or unfollowing "in a bulk, aggressive, or indiscriminate manner," plus follow churn and tools claiming to grow followers. The 400/day follow limit is a technical ceiling, not permission.
+3. **Account risk:** Enforcement escalates from rate limits and feature limitations (blocking posting/reposting) to account locks and suspension. Browser/cookie scripting of x.com is explicitly prohibited and can cause permanent suspension.
+
+Random mass-following isn't "safe with the right timing" — pacing or randomizing to avoid detection is evasion, not safety. The compliant alternative implemented here is **relevance-scoped discovery + human-approved, low-volume follow-back** through the official API only.
+
+## Setup
+
+1. Create an X developer app at [console.x.com](https://console.x.com) (pay-per-use credits; no free tier since Feb 2026).
+2. Generate an **OAuth 2.0 user access token** for `@zkStronger` with scopes `tweet.read`, `tweet.write`, `users.read`, `offline.access`, and refresh it before expiry.
+3. Add repository secrets and variables:
+
+   | Name | Type | Value |
+   | --- | --- | --- |
+   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 user access token (`X_BEARER_TOKEN` also accepted) |
+   | `X_REFRESH_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET` | Secrets | Recommended: enables automatic OAuth2 refresh on every run (`offline.access` scope) |
+   | `X_USER_ID` | Variable | Numeric ID of `@zkStronger` (optional; resolved via `/2/users/me`) |
+   | `AUTOMOTION_PAUSED` | Variable | `1` to pause all automations, `0` otherwise |
+
+4. Enable `X_LIVE=1` only when ready: run the **Daily @zkStronger automotion** workflow manually with `live=true`, or change the workflow default.
+
+### Costs (pay-per-use, checked Dec 2026)
+
+- Plain text post: **$0.015** (links raise a post to **$0.20** — hence links are forbidden in `validatePostText`).
+- Reading posts: **$0.005** per post returned; reading users: **$0.010** per user. Daily discovery (50 posts + up to 30 users) is roughly **$0.55/day** when live; dry-run spends nothing.
+
+## Local usage
+
+```bash
+npm install
+npm test
+npm run preflight               # config + policy checks
+npm run daily                   # dry-run by default
+X_LIVE=1 npm run daily          # publish + discover (requires X_BEARER_TOKEN)
+node dist/src/cli.js publish --text "A zk tip..."
+node dist/src/cli.js follow     # dry-run of approved allowlist; needs X_ENTERPRISE_FOLLOW=1
+```
+
+Approve follow targets by placing numeric user IDs in `data/approved-follows.json` (see `data/approved-follows.example.json`). Only people who interacted with `@zkStronger` or accounts you genuinely want to follow should be added. `data/queue/follow-suggestions-YYYY-MM-DD.md` lists reviewed candidates with profile links for manual following.
+
+## Data & audit trail
+
+- `data/state.json` — deduplication, daily caps, audit log (90-day retention)
+- `data/reports/YYYY-MM-DD.json` — machine-readable daily report
+- `data/queue/follow-suggestions-YYYY-MM-DD.md` — human-review follow queue
+- GitHub Actions uploads reports as artifacts and commits the queue/state on scheduled runs
+
+## Safety guardrails
+
+- Dry-run mode for every write; explicit `X_LIVE=1` required
+- `AUTOMOTION_PAUSED=1` global kill switch
+- Max 1 post/day (2 hard ceiling), no links, no @mentions, anti-spam text validation
+- Max 10 follow suggestions/day, no automated follows from discovery
+- Follow executor: Enterprise flag + approval list + ≤5/day cap + ≥15 min spacing + duplicate-follow prevention + no unfollows
+- Official X API v2 only — no browser automation, cookie replay, or scraping
+- Rate-limit errors surfaced with `x-rate-limit-reset` and converted into automatic cooldown; deterministic pacing only, no detection-evasion jitter
+- Least-privilege OAuth scopes recommended: `tweet.read`, `tweet.write`, `users.read`, `offline.access` (extra scopes such as `dm.write` or `like.write` are unnecessary and increase account risk)
+
+## Setting secrets safely
+
+Never paste tokens into chat, issues, or commits. Set them directly with the GitHub CLI:
+
+```bash
+gh secret set X_ACCESS_TOKEN
+gh secret set X_REFRESH_TOKEN
+gh secret set X_CLIENT_ID
+gh secret set X_CLIENT_SECRET
+gh variable set X_USER_ID --body "<numeric user id>"
+gh variable set AUTOMOTION_PAUSED --body "0"
+```
+
+To enable live runs of the scheduled follow workflow (only on Enterprise with approved IDs):
+
+```bash
+gh variable set X_FOLLOW_LIVE --body "1"
+```

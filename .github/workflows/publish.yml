@@ -1,0 +1,43 @@
+name: Manual approved post
+
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: 'Post text (<=280 chars, no links, no @mentions)'
+        required: true
+        type: string
+      live:
+        description: 'Publish for real (default: dry-run)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-publish
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Publish approved text
+        env:
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN || secrets.X_BEARER_TOKEN }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_LIVE: ${{ inputs.live && '1' || '0' }}
+          AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
+          POST_TEXT: ${{ inputs.text }}
+        run: node dist/src/cli.js publish --text "$POST_TEXT"

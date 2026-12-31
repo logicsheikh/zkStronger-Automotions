@@ -1,0 +1,79 @@
+name: Daily @zkStronger automotion
+
+on:
+  schedule:
+    - cron: '17 9 * * *' # 09:17 UTC daily (off the top of the hour)
+  workflow_dispatch:
+    inputs:
+      live:
+        description: 'Enable real X API writes (default: dry-run)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-automotion
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests & policy checks
+        run: npm test
+
+      - name: Preflight
+        env:
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN || secrets.X_BEARER_TOKEN }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_LIVE: ${{ inputs.live && '1' || '0' }}
+          AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
+        run: node dist/src/cli.js preflight
+
+      - name: Run daily automotion
+        env:
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN || secrets.X_BEARER_TOKEN }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_USER_ID: ${{ vars.X_USER_ID || '' }}
+          X_LIVE: ${{ inputs.live && '1' || '0' }}
+          AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
+          X_MAX_POSTS_PER_DAY: '1'
+          X_MAX_SUGGESTIONS_PER_DAY: '10'
+        run: node dist/src/cli.js daily
+
+      - name: Commit review queue & state
+        if: always()
+        run: |
+          git config user.name "zkstronger-automotions[bot]"
+          git config user.email "actions@github.com"
+          git add data/queue data/reports data/state.json
+          if git diff --cached --quiet; then
+            echo "No data changes to commit"
+          else
+            git commit -m "chore(automotion): daily queue and audit [skip ci]"
+            git push
+          fi
+
+      - name: Upload daily report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-report-${{ github.run_id }}
+          path: data/reports/
+          if-no-files-found: ignore

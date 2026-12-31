@@ -1,0 +1,23 @@
+{
+  "name": "zkstronger-automotions",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Safe, policy-compliant daily X automations for @zkStronger",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "daily": "npm run build && node dist/src/cli.js daily",
+    "publish": "npm run build && node dist/src/cli.js publish",
+    "discover": "npm run build && node dist/src/cli.js discover",
+    "preflight": "npm run build && node dist/src/cli.js preflight"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}
