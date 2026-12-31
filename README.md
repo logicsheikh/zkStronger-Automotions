@@ -36,9 +36,9 @@ Random mass-following isn't "safe with the right timing" — pacing or randomizi
 
    | Name | Type | Value |
    | --- | --- | --- |
-   | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN_KEY`, `X_ACCESS_TOKEN_SECRET` | Secrets | **Recommended:** OAuth 1.0a User Context tokens from console.x.com — long-lived, no callback code, no token refresh. Takes precedence when all four are set |
-   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 **user** access token fallback (`X_BEARER_TOKEN` also accepted; expires ~2h). An `AAAA...` app-only Bearer token can only read — queues work, posting is skipped |
-   | `X_REFRESH_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET` | Secrets | Optional: automatic OAuth2 refresh (`offline.access` scope; single-use refresh tokens) |
+   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 **user** access token from console.x.com (`X_BEARER_TOKEN` also accepted; ~2h expiry). An `AAAA...` app-only Bearer token can only read — queues work, posting is skipped |
+   | `X_REFRESH_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET` | Secrets | Automatic OAuth 2.0 refresh (`offline.access` scope; single-use refresh tokens; refresh token must belong to the same app) |
+   | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN_KEY`, `X_ACCESS_TOKEN_SECRET` | Secrets | Optional OAuth 1.0a User Context — **only for X apps created before 2026-12-01** (newer apps cannot use OAuth 1.0a). Takes precedence when all four are set |
    | `X_USER_ID` | Variable | Numeric ID of `@zkStronger` (optional; resolved via `/2/users/me`) |
    | `AUTOMOTION_PAUSED` | Variable | `1` to pause all automations, `0` otherwise |
 
@@ -104,24 +104,16 @@ The app must be **Web app, automated app or bot → Confidential client** with c
 
 ## Setting secrets safely
 
-For the simplest unattended setup, generate **OAuth 1.0a User Context** tokens for `@zkStronger` in console.x.com (your app's "Keys and tokens" tab) and set the four secrets via stdin:
+For apps created on/after 2026-12-01, use the **OAuth 2.0** user Access Token + Refresh token shown in console.x.com for `@zkStronger`, along with the app's Client ID and Client Secret:
 
 ```bash
-printf %s '<API Key>'            | gh secret set X_API_KEY
-printf %s '<API Key Secret>'     | gh secret set X_API_SECRET
-printf %s '<Access Token>'       | gh secret set X_ACCESS_TOKEN_KEY
-printf %s '<Access Token Secret>'| gh secret set X_ACCESS_TOKEN_SECRET
-```
-
-Never paste tokens into chat, issues, or commits. OAuth 2.0 fallback setup:
-
-```bash
-gh secret set X_ACCESS_TOKEN
-gh secret set X_REFRESH_TOKEN
-gh secret set X_CLIENT_ID
-gh secret set X_CLIENT_SECRET
-gh variable set X_USER_ID --body "<numeric user id>"
+printf %s '<User Access Token>'  | gh secret set X_ACCESS_TOKEN
+printf %s '<Refresh Token>'      | gh secret set X_REFRESH_TOKEN
+printf %s '<Client ID>'          | gh secret set X_CLIENT_ID
+printf %s '<Client Secret>'      | gh secret set X_CLIENT_SECRET
 gh variable set AUTOMOTION_PAUSED --body "0"
 ```
+
+Never paste tokens into chat, issues, or commits. OAuth 1.0a (apps created before 2026-12-01) can be used instead by setting `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN_KEY`, `X_ACCESS_TOKEN_SECRET`.
 
 The scheduled follow workflow is live by default but does nothing until you add approved IDs in `data/approved-follows.json` (and have an Enterprise app). To pause it, use `AUTOMOTION_PAUSED=1`.
