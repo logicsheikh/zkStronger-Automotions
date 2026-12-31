@@ -63,6 +63,7 @@ jobs:
 
       - name: Commit review queue & state
         if: always()
+        continue-on-error: true
         run: |
           git config user.name "zkstronger-automotions[bot]"
           git config user.email "actions@github.com"
