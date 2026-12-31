@@ -12,12 +12,17 @@ export async function runPreflight(env: NodeJS.ProcessEnv = process.env): Promis
 
   checks.push({ name: 'mode', status: config.live ? 'warn' : 'ok', detail: config.live ? 'X_LIVE=1 (real writes enabled)' : 'dry-run (no writes)' });
   checks.push({ name: 'kill switch', status: config.paused ? 'fail' : 'ok', detail: config.paused ? 'AUTOMOTION_PAUSED=1' : 'active' });
+  const oauth1 = config.apiKey && config.apiSecret && config.accessTokenKey && config.accessTokenSecret;
   checks.push({
-    name: 'access token',
-    status: config.bearerToken || (config.refreshToken && config.clientId && config.clientSecret) ? 'ok' : 'warn',
-    detail: config.refreshToken && config.clientId && config.clientSecret
-      ? 'auto-refresh configured (X_REFRESH_TOKEN + client credentials)'
-      : config.bearerToken ? `configured (${config.bearerToken.length} chars, static)` : 'not set',
+    name: 'auth',
+    status: oauth1 || config.bearerToken || (config.refreshToken && config.clientId) ? 'ok' : 'warn',
+    detail: oauth1
+      ? 'OAuth 1.0a user context (long-lived tokens from console.x.com)'
+      : config.refreshToken && config.clientId
+        ? 'OAuth 2.0 auto-refresh configured'
+        : config.bearerToken
+          ? `OAuth 2.0 static token (${config.bearerToken.length} chars; expires ~2h)`
+          : 'not set',
   });
   checks.push({ name: 'daily post cap', status: 'ok', detail: `${config.maxPostsPerDay}/day` });
   checks.push({ name: 'follow suggestions cap', status: 'ok', detail: `${config.maxSuggestionsPerDay}/day (manual follow only)` });

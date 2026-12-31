@@ -1,5 +1,6 @@
 import type { Config } from './config.js';
 import { refreshAccessToken } from './oauth.js';
+import { buildOAuth1Header } from './oauth1.js';
 import type { XApiErrorBody, XPost, XUser } from './types.js';
 
 export class XApiError extends Error {
@@ -55,11 +56,17 @@ export class XClient {
   }
 
   private async request<T>(method: string, resource: string, body?: unknown): Promise<T | undefined> {
-    const token = await this.resolveToken();
-
     const url = `${this.config.apiBase}${resource}`;
+    const c = this.config;
+    const oauth1 =
+      c.apiKey && c.apiSecret && c.accessTokenKey && c.accessTokenSecret
+        ? { consumerKey: c.apiKey, consumerSecret: c.apiSecret, token: c.accessTokenKey, tokenSecret: c.accessTokenSecret }
+        : undefined;
+
     const headers: Record<string, string> = {
-      Authorization: `Bearer ${token}`,
+      Authorization: oauth1
+        ? buildOAuth1Header({ method, url, credentials: oauth1 })
+        : `Bearer ${await this.resolveToken()}`,
       Accept: 'application/json',
     };
     if (body !== undefined) headers['Content-Type'] = 'application/json';

@@ -36,8 +36,9 @@ Random mass-following isn't "safe with the right timing" — pacing or randomizi
 
    | Name | Type | Value |
    | --- | --- | --- |
-   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 user access token (`X_BEARER_TOKEN` also accepted) |
-   | `X_REFRESH_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET` | Secrets | Recommended: enables automatic OAuth2 refresh on every run (`offline.access` scope) |
+   | `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN_KEY`, `X_ACCESS_TOKEN_SECRET` | Secrets | **Recommended:** OAuth 1.0a User Context tokens from console.x.com — long-lived, no callback code, no token refresh. Takes precedence when all four are set |
+   | `X_ACCESS_TOKEN` | Secret | OAuth 2.0 user access token fallback (`X_BEARER_TOKEN` also accepted; expires ~2h) |
+   | `X_REFRESH_TOKEN`, `X_CLIENT_ID`, `X_CLIENT_SECRET` | Secrets | Optional: automatic OAuth2 refresh (`offline.access` scope; single-use refresh tokens) |
    | `X_USER_ID` | Variable | Numeric ID of `@zkStronger` (optional; resolved via `/2/users/me`) |
    | `AUTOMOTION_PAUSED` | Variable | `1` to pause all automations, `0` otherwise |
 
@@ -103,7 +104,16 @@ The app must be **Web app, automated app or bot → Confidential client** with c
 
 ## Setting secrets safely
 
-Never paste tokens into chat, issues, or commits. Set them directly with the GitHub CLI:
+For the simplest unattended setup, generate **OAuth 1.0a User Context** tokens for `@zkStronger` in console.x.com (your app's "Keys and tokens" tab) and set the four secrets via stdin:
+
+```bash
+printf %s '<API Key>'            | gh secret set X_API_KEY
+printf %s '<API Key Secret>'     | gh secret set X_API_SECRET
+printf %s '<Access Token>'       | gh secret set X_ACCESS_TOKEN_KEY
+printf %s '<Access Token Secret>'| gh secret set X_ACCESS_TOKEN_SECRET
+```
+
+Never paste tokens into chat, issues, or commits. OAuth 2.0 fallback setup:
 
 ```bash
 gh secret set X_ACCESS_TOKEN

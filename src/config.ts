@@ -6,6 +6,10 @@ export interface Config {
   readonly refreshToken: string | undefined;
   readonly clientId: string | undefined;
   readonly clientSecret: string | undefined;
+  readonly apiKey: string | undefined;
+  readonly apiSecret: string | undefined;
+  readonly accessTokenKey: string | undefined;
+  readonly accessTokenSecret: string | undefined;
   readonly userId: string | undefined;
   readonly apiBase: string;
   readonly live: boolean;
@@ -42,6 +46,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     refreshToken: env['X_REFRESH_TOKEN']?.trim() || undefined,
     clientId: env['X_CLIENT_ID']?.trim() || undefined,
     clientSecret: env['X_CLIENT_SECRET']?.trim() || undefined,
+    apiKey: env['X_API_KEY']?.trim() || undefined,
+    apiSecret: env['X_API_SECRET']?.trim() || undefined,
+    accessTokenKey: env['X_ACCESS_TOKEN_KEY']?.trim() || undefined,
+    accessTokenSecret: env['X_ACCESS_TOKEN_SECRET']?.trim() || undefined,
     userId: env['X_USER_ID']?.trim() || undefined,
     apiBase: apiBase.replace(/\/+$/, ''),
     live: env['X_LIVE'] === '1',
