@@ -70,4 +70,6 @@ export interface DailyReport {
   handle: string;
   post: { status: 'published' | 'dry-run' | 'skipped'; text?: string; id?: string; reason?: string };
   discovery: { status: 'ok' | 'dry-run' | 'skipped'; suggestions: FollowSuggestion[]; reason?: string };
+  followBack: { status: 'ok' | 'dry-run' | 'skipped'; count: number; reason?: string };
+  reactQueue: { status: 'ok' | 'dry-run' | 'skipped'; count: number; reason?: string };
 }

@@ -40,7 +40,7 @@ jobs:
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           X_USER_ID: ${{ vars.X_USER_ID || '' }}
           X_ENTERPRISE_FOLLOW: '1'
-          X_LIVE: ${{ inputs.live && '1' || vars.X_FOLLOW_LIVE || '0' }}
+          X_LIVE: ${{ inputs.live && '1' || vars.X_FOLLOW_LIVE || '1' }}
           AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
           X_MIN_FOLLOW_SPACING_MINUTES: ${{ vars.X_MIN_FOLLOW_SPACING_MINUTES || '15' }}
         run: node dist/src/cli.js follow

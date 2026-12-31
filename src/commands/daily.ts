@@ -4,6 +4,8 @@ import { loadConfig, utcDateKey } from '../config.js';
 import { selectDailyPost } from '../content.js';
 import { discoverFollowSuggestions } from '../discovery.js';
 import { assertNotPaused, canPostToday, validatePostText } from '../guardrails.js';
+import { buildFollowBackQueue } from './followback.js';
+import { buildReactQueue } from './react-queue.js';
 import { loadState, pruneState, saveState } from '../state.js';
 import type { AuditEntry, DailyReport } from '../types.js';
 import { XClient } from '../x-api.js';
@@ -28,6 +30,8 @@ export async function runDaily(options: DailyOptions = {}): Promise<DailyReport>
     handle: config.handle,
     post: { status: 'skipped', reason: 'not attempted' },
     discovery: { status: 'skipped', suggestions: [], reason: 'not attempted' },
+    followBack: { status: 'skipped', count: 0, reason: 'not attempted' },
+    reactQueue: { status: 'skipped', count: 0, reason: 'not attempted' },
   };
 
   // 1) Curated, relevance-scoped follow review queue (never auto-follows).
@@ -62,7 +66,61 @@ export async function runDaily(options: DailyOptions = {}): Promise<DailyReport>
     audit.push({ timestamp: new Date().toISOString(), date: dateKey, action: 'discover', mode, status: 'error', detail: String(error) });
   }
 
-  // 2) Daily educational text-only post.
+  // 2) Follow-back review queue from @zkStronger's own followers (read-only).
+  try {
+    if (!config.live || !config.bearerToken) {
+      report.followBack = {
+        status: 'dry-run',
+        count: 0,
+        reason: config.live ? 'X_ACCESS_TOKEN missing' : 'DRY_RUN: no read API credits spent',
+      };
+    } else {
+      const result = await buildFollowBackQueue(client, config, state, dateKey);
+      report.followBack = { status: 'ok', count: result.candidates.length };
+      state.suggestedUserIds.push(...result.candidates.map((c) => c.userId));
+      state.suggestedUserIds = [...new Set(state.suggestedUserIds)].slice(-500);
+      audit.push({
+        timestamp: new Date().toISOString(),
+        date: dateKey,
+        action: 'discover',
+        mode,
+        status: 'ok',
+        detail: `${result.candidates.length} follow-back candidates queued (0 follows executed)`,
+      });
+    }
+  } catch (error) {
+    report.followBack = { status: 'skipped', count: 0, reason: String(error) };
+    audit.push({ timestamp: new Date().toISOString(), date: dateKey, action: 'discover', mode, status: 'error', detail: `follow-back: ${String(error)}` });
+  }
+
+  // 3) Reaction review queue of relevant zk posts (read-only; manual reactions only).
+  try {
+    if (!config.live || !config.bearerToken) {
+      report.reactQueue = {
+        status: 'dry-run',
+        count: 0,
+        reason: config.live ? 'X_ACCESS_TOKEN missing' : 'DRY_RUN: no read API credits spent',
+      };
+    } else {
+      const result = await buildReactQueue(client, config, state, dateKey);
+      report.reactQueue = { status: 'ok', count: result.posts.length };
+      state.suggestedUserIds.push(...result.posts.map((p) => p.postId));
+      state.suggestedUserIds = [...new Set(state.suggestedUserIds)].slice(-500);
+      audit.push({
+        timestamp: new Date().toISOString(),
+        date: dateKey,
+        action: 'discover',
+        mode,
+        status: 'ok',
+        detail: `${result.posts.length} posts queued for manual reactions (0 reactions executed)`,
+      });
+    }
+  } catch (error) {
+    report.reactQueue = { status: 'skipped', count: 0, reason: String(error) };
+    audit.push({ timestamp: new Date().toISOString(), date: dateKey, action: 'discover', mode, status: 'error', detail: `react-queue: ${String(error)}` });
+  }
+
+  // 4) Daily educational text-only post.
   if (!canPostToday(state, dateKey, config.maxPostsPerDay)) {
     report.post = { status: 'skipped', reason: `daily cap (${config.maxPostsPerDay}) already reached` };
   } else {

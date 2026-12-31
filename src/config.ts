@@ -13,6 +13,7 @@ export interface Config {
   readonly enterpriseFollow: boolean;
   readonly maxPostsPerDay: number;
   readonly maxSuggestionsPerDay: number;
+  readonly maxFollowerScan: number;
   readonly maxEnterpriseFollowsPerDay: number;
   readonly minFollowSpacingMinutes: number;
   readonly searchMaxResults: number;
@@ -48,6 +49,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     enterpriseFollow: env['X_ENTERPRISE_FOLLOW'] === '1',
     maxPostsPerDay: intEnv('X_MAX_POSTS_PER_DAY', 1, 0, 2),
     maxSuggestionsPerDay: intEnv('X_MAX_SUGGESTIONS_PER_DAY', 10, 0, 10),
+    maxFollowerScan: intEnv('X_MAX_FOLLOWER_SCAN', 200, 50, 1000),
     maxEnterpriseFollowsPerDay: 5,
     minFollowSpacingMinutes: intEnv('X_MIN_FOLLOW_SPACING_MINUTES', 15, 5, 60),
     searchMaxResults: 50,

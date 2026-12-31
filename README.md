@@ -8,11 +8,15 @@ Safe, policy-compliant daily X automations for [@zkStronger](https://x.com/zkStr
 | --- | --- | --- |
 | Daily educational post | 09:17 UTC | One curated, text-only zk/Circom post (≤280 chars, no links or @mentions), deduplicated via state |
 | Active zk builder discovery | Daily | Search recent zk/Circom posts, score relevance + activity, write a curated **follow review queue** (≤10/day) for you to follow manually in the X app |
+| Follow-back candidate queue | Daily | Read `@zkStronger`'s own followers (Owned Reads), subtract accounts you already follow + suspicious accounts, write `data/queue/follow-back-YYYY-MM-DD.md` and an approval template (≤10/day) |
+| Reaction review queue | Daily | Find relevant zk/Circom posts and write `data/queue/react-queue-YYYY-MM-DD.md` for **manual** likes/reposts/replies (≤10/day) |
 | Approved follow-back executor | Every 15 min + manual dispatch | Enterprise-only, ≤5/day, ≥15 min deterministic wait between follows, honors `x-rate-limit-reset`, **only** numeric IDs you explicitly approve in `data/approved-follows.json`; no random targets, no unfollows, no churn |
 | Manual approved post | Manual dispatch | Publish one reviewed post via `--text` |
 | Preflight / CI | Every push & PR | Typecheck, unit tests, content policy validation, dry-run daily |
 
-**All writes are dry-run by default.** Real X API writes require `X_LIVE=1` plus credentials. `AUTOMOTION_PAUSED=1` is a kill switch for everything.
+**Scheduled workflows run live automatically with no manual triggering** (controlled by `AUTOMOTION_PAUSED=1` as the kill switch and `vars.X_DAILY_LIVE=0` to make schedules dry-run). Manual `workflow_dispatch` runs default to dry-run unless you tick `live`.
+
+Note: GitHub can delay cron runs during peak load and automatically disables scheduled workflows after 60 days of repository inactivity — check the Actions tab occasionally.
 
 ## Why there is no "200 random active users/day auto-follow"
 
@@ -37,12 +41,12 @@ Random mass-following isn't "safe with the right timing" — pacing or randomizi
    | `X_USER_ID` | Variable | Numeric ID of `@zkStronger` (optional; resolved via `/2/users/me`) |
    | `AUTOMOTION_PAUSED` | Variable | `1` to pause all automations, `0` otherwise |
 
-4. Enable `X_LIVE=1` only when ready: run the **Daily @zkStronger automotion** workflow manually with `live=true`, or change the workflow default.
+4. Nothing else is required — the scheduled workflows run live automatically. Set the `AUTOMOTION_PAUSED` variable to `1` to stop everything, or `X_DAILY_LIVE=0` to keep scheduled runs in dry-run.
 
 ### Costs (pay-per-use, checked Dec 2026)
 
 - Plain text post: **$0.015** (links raise a post to **$0.20** — hence links are forbidden in `validatePostText`).
-- Reading posts: **$0.005** per post returned; reading users: **$0.010** per user. Daily discovery (50 posts + up to 30 users) is roughly **$0.55/day** when live; dry-run spends nothing.
+- Reading posts: **$0.005** per post returned; reading users: **$0.010** per user; own followers/following (Owned Reads): **$0.001** per user. All three daily queues together are roughly **$1.10/day** when live; dry-run spends nothing.
 
 ## Local usage
 
@@ -51,18 +55,18 @@ npm install
 npm test
 npm run preflight               # config + policy checks
 npm run daily                   # dry-run by default
-X_LIVE=1 npm run daily          # publish + discover (requires X_BEARER_TOKEN)
+X_LIVE=1 npm run daily          # publish + discover (uses X_ACCESS_TOKEN / refresh secrets)
 node dist/src/cli.js publish --text "A zk tip..."
 node dist/src/cli.js follow     # dry-run of approved allowlist; needs X_ENTERPRISE_FOLLOW=1
 ```
 
-Approve follow targets by placing numeric user IDs in `data/approved-follows.json` (see `data/approved-follows.example.json`). Only people who interacted with `@zkStronger` or accounts you genuinely want to follow should be added. `data/queue/follow-suggestions-YYYY-MM-DD.md` lists reviewed candidates with profile links for manual following.
+To use the gated auto-follow executor, copy approved numeric user IDs into `data/approved-follows.json` (see `data/approved-follows.example.json`); the daily `data/queue/follow-back-approval-YYYY-MM-DD.json` template makes this easy. Only accounts that genuinely follow/interact with `@zkStronger` should be approved. Automated likes and copying other accounts' follower lists are prohibited by X rules, so the `data/queue/react-queue-YYYY-MM-DD.md` and follow queues are for human review.
 
 ## Data & audit trail
 
 - `data/state.json` — deduplication, daily caps, audit log (90-day retention)
 - `data/reports/YYYY-MM-DD.json` — machine-readable daily report
-- `data/queue/follow-suggestions-YYYY-MM-DD.md` — human-review follow queue
+- `data/queue/follow-suggestions-YYYY-MM-DD.md`, `follow-back-YYYY-MM-DD.md`, `react-queue-YYYY-MM-DD.md` — human-review queues
 - GitHub Actions uploads reports as artifacts and commits the queue/state on scheduled runs
 
 ## Safety guardrails
@@ -89,8 +93,4 @@ gh variable set X_USER_ID --body "<numeric user id>"
 gh variable set AUTOMOTION_PAUSED --body "0"
 ```
 
-To enable live runs of the scheduled follow workflow (only on Enterprise with approved IDs):
-
-```bash
-gh variable set X_FOLLOW_LIVE --body "1"
-```
+The scheduled follow workflow is live by default but does nothing until you add approved IDs in `data/approved-follows.json` (and have an Enterprise app). To pause it, use `AUTOMOTION_PAUSED=1`.

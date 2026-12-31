@@ -40,7 +40,7 @@ jobs:
           X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
           X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
-          X_LIVE: ${{ inputs.live && '1' || '0' }}
+          X_LIVE: ${{ github.event_name == 'schedule' && (vars.X_DAILY_LIVE || '1') || (inputs.live && '1' || '0') }}
           AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
         run: node dist/src/cli.js preflight
 
@@ -51,7 +51,7 @@ jobs:
           X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           X_USER_ID: ${{ vars.X_USER_ID || '' }}
-          X_LIVE: ${{ inputs.live && '1' || '0' }}
+          X_LIVE: ${{ github.event_name == 'schedule' && (vars.X_DAILY_LIVE || '1') || (inputs.live && '1' || '0') }}
           AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
           X_MAX_POSTS_PER_DAY: '1'
           X_MAX_SUGGESTIONS_PER_DAY: '10'

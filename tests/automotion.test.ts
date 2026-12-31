@@ -5,6 +5,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { runDaily } from '../src/commands/daily.js';
 import { runFollowAllowlist } from '../src/commands/follow.js';
+import { buildFollowBackQueue } from '../src/commands/followback.js';
+import { buildReactQueue } from '../src/commands/react-queue.js';
 import { discoverFollowSuggestions, scoreCandidate } from '../src/discovery.js';
 import { loadConfig } from '../src/config.js';
 import { emptyState, loadState } from '../src/state.js';
@@ -71,6 +73,51 @@ test('discovery scores relevant active builders and writes a review queue (no fo
   assert.ok(result.queueFile && fs.existsSync(result.queueFile));
   const md = fs.readFileSync(result.queueFile, 'utf8');
   assert.match(md, /No accounts were followed automatically/);
+});
+
+test('follow-back queue is built from own followers minus already-followed and suspicious accounts', async () => {
+  const dataDir = tempDataDir();
+  const config = loadConfig({ AUTOMOTION_DATA_DIR: dataDir });
+  const now = new Date('2026-12-31T00:00:00Z');
+  const user = (id: string, username: string, description = 'Circom engineer'): XUser => ({
+    id, username, name: username, description, created_at: '2024-01-01T00:00:00Z',
+  });
+  const client = {
+    getMe: async () => ({ id: '100', username: 'zkStronger' }),
+    getMyFollowerIds: async () => new Set(['100', '201', '202', '203']),
+    getMyFollowingIds: async () => new Set(['202']),
+    getUsersByIds: async () => [user('201', 'follower1'), user('203', 'spambot', 'airdrop giveaway!')],
+  };
+  const result = await buildFollowBackQueue(client, config, emptyState(), '2026-12-31', now);
+  assert.deepEqual(result.candidates.map((c) => c.username), ['follower1']);
+  assert.ok(result.queueFile && fs.existsSync(result.queueFile));
+  assert.ok(result.approvalTemplate && fs.existsSync(result.approvalTemplate));
+  assert.match(fs.readFileSync(result.queueFile, 'utf8'), /No follows were executed/);
+});
+
+test('react queue lists relevant posts only and never reacts automatically', async () => {
+  const dataDir = tempDataDir();
+  const config = loadConfig({ AUTOMOTION_DATA_DIR: dataDir });
+  const now = new Date('2026-12-31T00:00:00Z');
+  const posts: XPost[] = [
+    { id: '9001', author_id: '301', text: 'A detailed thread about Groth16 trusted setup ceremonies and how 1-of-N trust works in practice today.' },
+    { id: '9002', author_id: '302', text: 'AIRDROP GIVEAWAY follow back to win free tokens now!!!' },
+    { id: '9003', author_id: '100', text: 'My own post about zero knowledge proofs and Circom constraints in detail.' },
+  ];
+  const users: XUser[] = [
+    { id: '301', username: 'zkdev', name: 'ZK Dev', description: 'Circom engineer', created_at: '2024-01-01T00:00:00Z' },
+    { id: '302', username: 'bait', name: 'Bait', description: 'airdrop', created_at: '2024-01-01T00:00:00Z' },
+  ];
+  const client = {
+    getMe: async () => ({ id: '100' }),
+    searchRecentPosts: async () => posts,
+    getUsersByIds: async () => users,
+  };
+  const result = await buildReactQueue(client, config, emptyState(), '2026-12-31', now);
+  assert.equal(result.posts.length, 1);
+  assert.equal(result.posts[0]?.username, 'zkdev');
+  assert.ok(result.queueFile && fs.existsSync(result.queueFile));
+  assert.match(fs.readFileSync(result.queueFile, 'utf8'), /manual/);
 });
 
 test('scoreCandidate rejects low-relevance accounts', () => {

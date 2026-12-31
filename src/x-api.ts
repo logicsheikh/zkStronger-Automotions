@@ -96,6 +96,26 @@ export class XClient {
     return data?.data ?? [];
   }
 
+  async getMyFollowerIds(userId: string, limit = 200): Promise<Set<string>> {
+    const ids = new Set<string>();
+    let nextToken: string | undefined;
+    while (ids.size < limit) {
+      const params: Record<string, string> = { max_results: String(Math.min(1000, limit - ids.size + 10)) };
+      if (nextToken) params['next_token'] = nextToken;
+      const data = await this.request<{ data?: Array<{ id: string }>; meta?: { next_token?: string } }>(
+        'GET',
+        `/users/${encodeURIComponent(userId)}/followers?${new URLSearchParams(params).toString()}`,
+      );
+      for (const u of data?.data ?? []) {
+        if (ids.size >= limit) break;
+        ids.add(u.id);
+      }
+      nextToken = data?.meta?.next_token;
+      if (!nextToken) break;
+    }
+    return ids;
+  }
+
   async getMyFollowingIds(userId: string): Promise<Set<string>> {
     const ids = new Set<string>();
     let paginationToken: string | undefined;
