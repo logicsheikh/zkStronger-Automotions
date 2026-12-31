@@ -1,0 +1,6 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zkstronger-automotions",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-31"
+}

@@ -14,10 +14,12 @@
     "daily": "npm run build && node dist/src/cli.js daily",
     "publish": "npm run build && node dist/src/cli.js publish",
     "discover": "npm run build && node dist/src/cli.js discover",
-    "preflight": "npm run build && node dist/src/cli.js preflight"
+    "preflight": "npm run build && node dist/src/cli.js preflight",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "wrangler": "^4.177.0"
   }
 }

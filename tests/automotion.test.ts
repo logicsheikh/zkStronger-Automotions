@@ -143,6 +143,16 @@ test('config accepts X_ACCESS_TOKEN and optional OAuth2 refresh credentials', ()
   assert.equal(config.refreshToken, 'refresh-value');
 });
 
+test('oauth-init builds a PKCE authorize URL for the registered callback', async () => {
+  const { runOAuthInit } = await import('../src/commands/oauth.js');
+  const result = runOAuthInit({ X_CLIENT_ID: 'my-client-id' });
+  assert.match(result.authorizeUrl, /^https:\/\/x\.com\/i\/oauth2\/authorize\?/);
+  assert.match(result.authorizeUrl, /code_challenge_method=S256/);
+  assert.match(result.authorizeUrl, /offline\.access/);
+  assert.equal(new URL(result.authorizeUrl).searchParams.get('redirect_uri'), 'https://zkstronger-automotions.likhonsheikh-9c4.workers.dev/callback');
+  assert.throws(() => runOAuthInit({ X_CLIENT_ID: 'my-client-id', GITHUB_ACTIONS: 'true' }), /not in GitHub Actions/);
+});
+
 test('refreshAccessToken exchanges refresh token without logging secrets', async () => {
   const originalFetch = globalThis.fetch;
   let calledUrl = '';

@@ -31,7 +31,7 @@ Random mass-following isn't "safe with the right timing" — pacing or randomizi
 ## Setup
 
 1. Create an X developer app at [console.x.com](https://console.x.com) (pay-per-use credits; no free tier since Feb 2026).
-2. Generate an **OAuth 2.0 user access token** for `@zkStronger` with scopes `tweet.read`, `tweet.write`, `users.read`, `offline.access`, and refresh it before expiry.
+2. Use an X OAuth 2.0 app of type **Web app, automated app or bot → Confidential client** with scopes `tweet.read`, `tweet.write`, `users.read`, `offline.access`, and authorize `@zkStronger` using the helper below. Tokens are app-bound: access + refresh tokens must come from the same app as `X_CLIENT_ID` / `X_CLIENT_SECRET`. Refresh tokens are **single-use**; when you see the rotation warning in Actions logs, update `X_REFRESH_TOKEN`.
 3. Add repository secrets and variables:
 
    | Name | Type | Value |
@@ -61,6 +61,27 @@ node dist/src/cli.js follow     # dry-run of approved allowlist; needs X_ENTERPR
 ```
 
 To use the gated auto-follow executor, copy approved numeric user IDs into `data/approved-follows.json` (see `data/approved-follows.example.json`); the daily `data/queue/follow-back-approval-YYYY-MM-DD.json` template makes this easy. Only accounts that genuinely follow/interact with `@zkStronger` should be approved. Automated likes and copying other accounts' follower lists are prohibited by X rules, so the `data/queue/react-queue-YYYY-MM-DD.md` and follow queues are for human review.
+
+## Cloudflare Worker (OAuth callback helper)
+
+`wrangler.jsonc` deploys `worker/index.js` to **`zkstronger-automotions.workers.dev`**, exposing `/callback` to display the short-lived `?code=` from X's OAuth redirect so you can complete `oauth-complete`. It stores no secrets.
+
+Cloudflare Workers Builds settings that match this repo:
+
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy`
+- Root directory: `/`
+
+### OAuth setup (confidential client)
+
+```bash
+X_CLIENT_ID=... X_CLIENT_SECRET=... npm run build && node dist/src/cli.js oauth-init
+# open the printed authorize URL as @zkStronger; copy the code shown on /callback
+X_CLIENT_ID=... X_CLIENT_SECRET=... node dist/src/cli.js oauth-complete --code <code> --verifier <verifier>
+# pipe the printed tokens into gh secret set X_ACCESS_TOKEN / X_REFRESH_TOKEN
+```
+
+The app must be **Web app, automated app or bot → Confidential client** with callback URI registered exactly as `https://zkstronger-automotions.likhonsheikh-9c4.workers.dev/callback`. Tokens are app-bound, so they must come from the same app as `X_CLIENT_ID` / `X_CLIENT_SECRET`.
 
 ## Data & audit trail
 
