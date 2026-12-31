@@ -146,8 +146,9 @@ test('config accepts X_ACCESS_TOKEN and optional OAuth2 refresh credentials', ()
 test('refreshAccessToken exchanges refresh token without logging secrets', async () => {
   const originalFetch = globalThis.fetch;
   let calledUrl = '';
-  globalThis.fetch = (async (url: string | URL | Request) => {
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
     calledUrl = String(url);
+    assert.match(String(init?.body ?? ''), /client_id=client-id/);
     return new Response(JSON.stringify({ access_token: 'fresh-token', expires_in: 7200 }), { status: 200 });
   }) as typeof fetch;
   try {

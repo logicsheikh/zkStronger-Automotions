@@ -62,7 +62,8 @@ jobs:
         run: |
           git config user.name "zkstronger-automotions[bot]"
           git config user.email "actions@github.com"
-          git add data/queue data/reports data/state.json
+          mkdir -p data/queue data/reports
+          git add -A data/queue data/reports data/state.json
           if git diff --cached --quiet; then
             echo "No data changes to commit"
           else

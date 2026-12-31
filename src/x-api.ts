@@ -33,12 +33,18 @@ export class XClient {
   private resolveToken(): Promise<string> {
     if (this.tokenPromise) return this.tokenPromise;
     this.tokenPromise = (async () => {
-      if (this.config.refreshToken && this.config.clientId && this.config.clientSecret) {
-        const refreshed = await refreshAccessToken(this.config);
-        if (refreshed.refreshToken && refreshed.refreshToken !== this.config.refreshToken) {
-          console.warn('X OAuth2 refresh token rotated; update the X_REFRESH_TOKEN secret');
+      if (this.config.refreshToken && this.config.clientId) {
+        try {
+          const refreshed = await refreshAccessToken(this.config);
+          if (refreshed.refreshToken && refreshed.refreshToken !== this.config.refreshToken) {
+            console.warn('X OAuth2 refresh token rotated; update the X_REFRESH_TOKEN secret before the next run');
+          }
+          return refreshed.accessToken;
+        } catch (error) {
+          if (!this.config.bearerToken) throw error;
+          console.warn(`OAuth refresh failed (${String(error)}); falling back to static X_ACCESS_TOKEN`);
+          return this.config.bearerToken;
         }
-        return refreshed.accessToken;
       }
       if (!this.config.bearerToken) {
         throw new Error('X_ACCESS_TOKEN is not set (or configure X_REFRESH_TOKEN + X_CLIENT_ID + X_CLIENT_SECRET)');
@@ -62,6 +68,7 @@ export class XClient {
       method,
       headers,
       body: body === undefined ? null : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
     });
 
     if (!response.ok) {
