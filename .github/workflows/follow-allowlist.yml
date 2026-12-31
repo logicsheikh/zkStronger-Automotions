@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: write # rotate X_REFRESH_TOKEN after X's single-use refresh
 
 concurrency:
   group: approved-follow-back
@@ -42,6 +43,7 @@ jobs:
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
           X_ACCESS_TOKEN_KEY: ${{ secrets.X_ACCESS_TOKEN_KEY }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          GH_TOKEN: ${{ secrets.X_GH_PAT || github.token }}
           X_USER_ID: ${{ vars.X_USER_ID || '' }}
           X_ENTERPRISE_FOLLOW: '1'
           X_LIVE: ${{ inputs.live && '1' || vars.X_FOLLOW_LIVE || '1' }}

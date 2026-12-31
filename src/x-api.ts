@@ -1,6 +1,7 @@
 import type { Config } from './config.js';
 import { refreshAccessToken } from './oauth.js';
 import { buildOAuth1Header } from './oauth1.js';
+import { readTokenRecord, rotateGitHubRefreshSecret, writeTokenRecord } from './token-store.js';
 import type { XApiErrorBody, XPost, XUser } from './types.js';
 
 export class XApiError extends Error {
@@ -37,10 +38,19 @@ export class XClient {
     if (this.tokenPromise) return this.tokenPromise;
     this.tokenPromise = (async () => {
       if (this.config.refreshToken && this.config.clientId) {
+        const cached = readTokenRecord(this.config.dataDir, this.config.clientId);
+        if (cached) return cached.accessToken;
         try {
-          const refreshed = await refreshAccessToken(this.config);
-          if (refreshed.refreshToken && refreshed.refreshToken !== this.config.refreshToken) {
-            console.warn('X OAuth2 refresh token rotated; update the X_REFRESH_TOKEN secret before the next run');
+          const refreshed = await refreshAccessToken({ ...this.config, refreshToken: this.config.refreshToken });
+          const nextRefresh = refreshed.refreshToken ?? this.config.refreshToken;
+          writeTokenRecord(this.config.dataDir, {
+            clientId: this.config.clientId,
+            accessToken: refreshed.accessToken,
+            refreshToken: nextRefresh,
+            expiresAt: Date.now() + (refreshed.expiresIn ?? 7200) * 1000,
+          });
+          if (nextRefresh !== this.config.refreshToken) {
+            await rotateGitHubRefreshSecret(nextRefresh);
           }
           return refreshed.accessToken;
         } catch (error) {

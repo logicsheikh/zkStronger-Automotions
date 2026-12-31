@@ -24,6 +24,33 @@ export interface Config {
   readonly dataDir: string;
 }
 
+/**
+ * X secrets are sometimes copied from docs as `"token"`, `Bearer <token>`, or
+ * URL-encoded text (%3D for =). Normalize before building Authorization headers
+ * so we never send `Bearer Bearer ...`, quotes, or stray whitespace.
+ */
+export function normalizeCredential(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  while (/^bearer\s+/i.test(value)) value = value.replace(/^bearer\s+/i, '').trim();
+  value = value.replace(/\s+/g, '');
+  if (/%[0-9a-f]{2}/i.test(value)) {
+    try {
+      const decoded = decodeURIComponent(value);
+      if (/^[A-Za-z0-9._~+/-]+=*$/.test(decoded)) value = decoded;
+    } catch {
+      // keep original if not valid percent-encoding
+    }
+  }
+  return value || undefined;
+}
+
 function intEnv(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === '') return fallback;
@@ -42,14 +69,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   return {
     handle: 'zkStronger',
-    bearerToken: env['X_ACCESS_TOKEN']?.trim() || env['X_BEARER_TOKEN']?.trim() || undefined,
-    refreshToken: env['X_REFRESH_TOKEN']?.trim() || undefined,
-    clientId: env['X_CLIENT_ID']?.trim() || undefined,
-    clientSecret: env['X_CLIENT_SECRET']?.trim() || undefined,
-    apiKey: env['X_API_KEY']?.trim() || undefined,
-    apiSecret: env['X_API_SECRET']?.trim() || undefined,
-    accessTokenKey: env['X_ACCESS_TOKEN_KEY']?.trim() || undefined,
-    accessTokenSecret: env['X_ACCESS_TOKEN_SECRET']?.trim() || undefined,
+    bearerToken: normalizeCredential(env['X_ACCESS_TOKEN']) || normalizeCredential(env['X_BEARER_TOKEN']),
+    refreshToken: normalizeCredential(env['X_REFRESH_TOKEN']),
+    clientId: normalizeCredential(env['X_CLIENT_ID']),
+    clientSecret: normalizeCredential(env['X_CLIENT_SECRET']),
+    apiKey: normalizeCredential(env['X_API_KEY']),
+    apiSecret: normalizeCredential(env['X_API_SECRET']),
+    accessTokenKey: normalizeCredential(env['X_ACCESS_TOKEN_KEY']),
+    accessTokenSecret: normalizeCredential(env['X_ACCESS_TOKEN_SECRET']),
     userId: env['X_USER_ID']?.trim() || undefined,
     apiBase: apiBase.replace(/\/+$/, ''),
     live: env['X_LIVE'] === '1',

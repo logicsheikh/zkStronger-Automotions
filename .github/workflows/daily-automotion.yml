@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  actions: write # rotate X_REFRESH_TOKEN after X's single-use refresh
 
 concurrency:
   group: daily-automotion
@@ -44,6 +45,7 @@ jobs:
           X_API_SECRET: ${{ secrets.X_API_SECRET }}
           X_ACCESS_TOKEN_KEY: ${{ secrets.X_ACCESS_TOKEN_KEY }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
+          GH_TOKEN: ${{ secrets.X_GH_PAT || github.token }}
           X_LIVE: ${{ github.event_name == 'schedule' && (vars.X_DAILY_LIVE || '1') || (inputs.live && '1' || '0') }}
           AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
         run: node dist/src/cli.js preflight
@@ -54,7 +56,12 @@ jobs:
           X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
           X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
           X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN_KEY: ${{ secrets.X_ACCESS_TOKEN_KEY }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           X_USER_ID: ${{ vars.X_USER_ID || '' }}
+          GH_TOKEN: ${{ secrets.X_GH_PAT || github.token }}
           X_LIVE: ${{ github.event_name == 'schedule' && (vars.X_DAILY_LIVE || '1') || (inputs.live && '1' || '0') }}
           AUTOMOTION_PAUSED: ${{ vars.AUTOMOTION_PAUSED || '0' }}
           X_MAX_POSTS_PER_DAY: '1'
